@@ -1,0 +1,38 @@
+# Packs the models in models.lock.json and leaves them in a DRAFT release, to publish by hand. ymd
+# carries the SHA-256 of each package, so a release that is out is never changed: a new one is made.
+name: Models
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Name of the release, such as models-1
+        required: true
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  pack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 scripts/models.py pack
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ $TAG =~ ^models-[0-9]+$ ]]
+          cat >notes.md <<'NOTES'
+          Modelos de traducción de Firefox, de [Mozilla](https://github.com/mozilla/translations), con licencia [MPL 2.0](https://www.mozilla.org/MPL/2.0/). Son los originales, sin modificar; el `README.txt` de cada paquete dice de dónde sale cada archivo.
+
+          ymd descarga solo los que necesitas.
+          NOTES
+          gh release create "$TAG" --draft --latest=false --target "$GITHUB_SHA" --title "$TAG" \
+            --notes-file notes.md dist/*
