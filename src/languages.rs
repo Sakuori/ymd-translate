@@ -6,7 +6,7 @@ use crate::events::Sentence;
 
 /// The code of each language, and how `whatlang` calls it. It doesn't know Malay, so that one has
 /// to be told.
-const LANGUAGES: [(&str, Option<Lang>); 40] = [
+const LANGUAGES: [(&str, Option<Lang>); 50] = [
     ("ar", Some(Lang::Ara)),
     ("bg", Some(Lang::Bul)),
     ("ca", Some(Lang::Cat)),
@@ -48,10 +48,22 @@ const LANGUAGES: [(&str, Option<Lang>); 40] = [
     ("sr", Some(Lang::Srp)),
     ("mk", Some(Lang::Mkd)),
     ("be", Some(Lang::Bel)),
+    ("fa", Some(Lang::Pes)),
+    ("ur", Some(Lang::Urd)),
+    ("mr", Some(Lang::Mar)),
+    ("ne", Some(Lang::Nep)),
+    ("yi", Some(Lang::Yid)),
+    ("af", Some(Lang::Afr)),
+    ("tl", Some(Lang::Tgl)),
+    ("az", Some(Lang::Aze)),
+    ("cy", Some(Lang::Cym)),
+    ("la", Some(Lang::Lat)),
 ];
 
 /// Those there is no model for.
-const WITHOUT_MODEL: [&str; 3] = ["sr", "mk", "be"];
+const WITHOUT_MODEL: [&str; 13] = [
+    "sr", "mk", "be", "fa", "ur", "mr", "ne", "yi", "af", "tl", "az", "cy", "la",
+];
 
 /// Every model translates to or from this one.
 const PIVOT: &str = "en";
@@ -170,6 +182,14 @@ mod tests {
             ),
         ] {
             assert_eq!(of(&sentences(texts)), Some(want));
+        }
+        // Not for the only one of its alphabet there is a model for.
+        for text in [
+            "این یک متن فارسی است و پس از آن ادامه می‌یابد.",
+            "ही मराठी भाषा आहे आणि ती सुंदर आहे.",
+        ] {
+            let found = of(&sentences(&[text]));
+            assert_eq!(found.and_then(known), None, "{found:?}");
         }
         assert_eq!(of(&sentences(&["42", "…"])), None);
         assert_eq!(of(&[]), None);

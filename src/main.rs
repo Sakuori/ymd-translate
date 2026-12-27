@@ -9,6 +9,7 @@ mod pair;
 
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -34,12 +35,14 @@ fn tell(out: &mut impl Write, event: &Event) -> Result<(), Failure> {
     say(out, event).map_err(|_| Failure::Unheard)
 }
 
-/// Hours of speech are less than one of these megabytes.
-const TEXT_BYTES: u64 = 16 * 1024 * 1024;
+/// Ten hours of speech are less than one of these megabytes.
+const TEXT_BYTES: u64 = 4 * 1024 * 1024;
 /// Bytes of a sentence at most.
-const SENTENCE_BYTES: usize = 8 * 1024;
+const SENTENCE_BYTES: usize = 4 * 1024;
 /// Sentences translated between two notices of progress.
-const BLOCK: usize = 128;
+const BLOCK: usize = 64;
+/// Each thread takes some more memory.
+const MAX_THREADS: usize = 8;
 
 fn main() -> ExitCode {
     // What a panic says could carry the text. The protocol tells that something failed.
@@ -53,9 +56,12 @@ fn main() -> ExitCode {
             Err(_) => ExitCode::FAILURE,
         };
     }
-    let done = args::parse(args)
-        .map_err(|why| Told::new(Kind::Internal, why).into())
-        .and_then(|args| translate(&args, &mut out));
+    let work = || {
+        let args = args::parse(args).map_err(|why| Told::new(Kind::Internal, why))?;
+        translate(&args, &mut out)
+    };
+    let done = catch_unwind(AssertUnwindSafe(work))
+        .unwrap_or_else(|_| Err(Told::new(Kind::Internal, "it failed").into()));
     match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(Failure::Unheard) => ExitCode::FAILURE,
@@ -69,10 +75,14 @@ fn main() -> ExitCode {
 
 /// The sentences in `file`, one JSON object per line.
 fn read(file: &Path) -> Result<Vec<Sentence>, Told> {
-    let unreadable = |e: io::Error| Told::new(Kind::Text, e.to_string());
+    // What the system says of it is in the language of the person.
+    let unreadable = |e: io::Error| Told::new(Kind::Text, e.kind().to_string());
     let file = File::open(file).map_err(unreadable)?;
+    if file.metadata().map_err(unreadable)?.len() > TEXT_BYTES {
+        return Err(Told::new(Kind::Text, "the text is too long"));
+    }
     let mut sentences: Vec<Sentence> = Vec::new();
-    for line in BufReader::new(file.take(TEXT_BYTES + 1)).lines() {
+    for line in BufReader::new(file.take(TEXT_BYTES)).lines() {
         let line = line.map_err(unreadable)?;
         let sentence: Sentence = serde_json::from_str(&line)
             // Its message can quote the line.
@@ -141,6 +151,7 @@ fn translate(args: &Args, out: &mut impl Write) -> Result<(), Failure> {
 
     // Half of them: the computer is somebody's.
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().div_ceil(2));
+    let threads = threads.min(MAX_THREADS);
     let mut done = 0;
     for block in sentences.chunks(BLOCK) {
         let mut texts: Vec<String> = block.iter().map(|s| s.text.clone()).collect();

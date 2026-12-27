@@ -12,7 +12,7 @@ ymd-translate --version
 | Argumento    | Qué es                                                                                     |
 | ------------ | ------------------------------------------------------------------------------------------ |
 | `--protocol` | Obligatorio. Con otro número, el programa se niega                                         |
-| `--text`     | Las frases: una por línea, `{"id":0,"text":"Hello."}`. Hasta 16 MiB, y 8 KiB por frase     |
+| `--text`     | Las frases: una por línea, `{"id":0,"text":"Hello."}`. Hasta 4 MiB, y 4 KiB por frase      |
 | `--models`   | Carpeta con una carpeta por modelo, como `en-es`                                           |
 | `--to`       | Idioma al que se traduce, en ISO 639-1                                                     |
 | `--from`     | Idioma del texto. Si falta, lo dice el propio texto                                        |
@@ -23,7 +23,9 @@ Cada frase se traduce por separado, sin ver las demás. Conviene darlas enteras 
 
 Cada carpeta lleva `model.bin`, `words.bin`, `source.spm` y, si el idioma de destino tiene vocabulario propio, `target.spm`. `scripts/models.py` las prepara.
 
-**Quien los instala comprueba que son los originales.** El programa detecta un `model.bin` o un `words.bin` dañados, pero con un vocabulario dañado traduce mal sin saberlo.
+**Quien los instala comprueba que son los originales, con su SHA-256.** El programa solo nota los daños que se ven: un archivo que falta, cortado o que no va con los otros. Con uno cambiado por dentro puede traducir mal sin saberlo.
+
+Mientras se usa, un modelo no se cambia en su sitio: se prepara en otra carpeta y se le pone el nombre al final.
 
 Todos traducen desde el inglés o hacia él. Entre otros dos idiomas se pasa por el inglés, con dos modelos.
 
@@ -36,7 +38,7 @@ Un objeto JSON por línea en `stdout`, en UTF-8.
 ```
 {"type":"ready","protocol":1,"from":"fr","route":["fr-en","en-es"]}
 {"type":"sentence","id":0,"text":"Hola a todos."}
-{"type":"progress","done":128,"total":900}
+{"type":"progress","done":64,"total":900}
 {"type":"done"}
 {"type":"error","kind":"missing","detail":"…","from":"fr","pairs":["fr-en"]}
 ```
@@ -44,7 +46,7 @@ Un objeto JSON por línea en `stdout`, en UTF-8.
 - **Orden:** `ready`, después `sentence` y `progress`, y al final un solo `done` o `error`. Un `error` puede llegar sin `ready`.
 - **Hay éxito solo con `done` y código de salida 0.** Todo lo demás es un fallo, también si el programa se cierra sin decir nada.
 - **`sentence`:** llega una por cada línea de la entrada, en el mismo orden y con su `id`. Un texto vacío vuelve vacío.
-- **`progress`:** frases hechas y frases en total. Llega cada 128.
+- **`progress`:** frases hechas y frases en total. Llega cada 64.
 - **`stderr`** no forma parte del protocolo.
 
 | `kind`     | Qué falló                                                      | Qué conviene hacer            |

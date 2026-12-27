@@ -15,6 +15,7 @@ import hashlib
 import io
 import json
 import pathlib
+import shutil
 import sys
 import tarfile
 import urllib.request
@@ -110,7 +111,8 @@ def files_of(pair):
 def get(pairs):
     def one(pair):
         folder = ROOT / "models" / pair
-        folder.mkdir(parents=True, exist_ok=True)
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(parents=True)
         for name, data in files_of(pair).items():
             (folder / name).write_bytes(data)
 
@@ -130,7 +132,8 @@ def pack():
                 info.size = len(data)
                 info.mode = 0o644
                 archive.addfile(info, io.BytesIO(data))
-        # Without a date, so that the same files always make the same package.
+        # Without a date. Even so, another version of Python can make another package of the same
+        # files: the SHA-256 that count are those in the models.json of the release.
         packed = gzip.compress(tar.getvalue(), 9, mtime=0)
         name = f"{pair}.tar.gz"
         (dist / name).write_bytes(packed)

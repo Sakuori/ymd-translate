@@ -5,7 +5,9 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use fxtranslate::engine::Engine;
+use fxtranslate::model::Model;
 use fxtranslate::shortlist::Shortlist;
+use fxtranslate::spm::SpmVocab;
 
 use crate::events::{Kind, Told};
 
@@ -24,29 +26,31 @@ pub struct Pair {
 impl Pair {
     /// Loads the model in `folder`. `joined`: its language is written without spaces.
     pub fn load(folder: &Path, joined: bool) -> Result<Self, Told> {
-        let damaged = || Told::new(Kind::Model, "a model is damaged");
-        let source = folder.join("source.spm");
-        let target = folder.join("target.spm");
-        // The most common models have one vocabulary for both languages.
-        let target = if target.exists() { &target } else { &source };
         // The engine checks a damaged model with assertions, so it panics.
-        let engine = catch_unwind(|| {
-            let engine = Engine::load_mmapped(folder.join("model.bin"), &source, target).ok()?;
-            let words = Shortlist::load(folder.join("words.bin")).ok()?;
-            Some(engine.with_shortlist(words))
-        });
+        let engine = catch_unwind(|| engine(folder)).ok().flatten();
         Ok(Self {
-            engine: engine.ok().flatten().ok_or_else(damaged)?,
+            engine: engine.ok_or_else(damaged)?,
             space: if joined { "" } else { " " },
         })
     }
 
     /// Translates every text, on `threads` threads.
     pub fn translate(&self, texts: &[String], threads: usize) -> Result<Vec<String>, Told> {
-        let fits = |piece: &str| self.engine.src_ids(piece).len() <= PIECE_TOKENS;
+        let made = catch_unwind(AssertUnwindSafe(|| self.work(texts, threads)));
+        made.ok().flatten().ok_or_else(damaged)
+    }
+
+    /// Nothing if a thread panics, which only a damaged model causes.
+    fn work(&self, texts: &[String], threads: usize) -> Option<Vec<String>> {
+        let tokens = |piece: &str| self.engine.src_ids(piece).len();
         let mut pieces: Vec<(usize, &str)> = Vec::new();
         for (at, text) in texts.iter().enumerate() {
-            cut(text, &fits, &mut |piece| pieces.push((at, piece)));
+            cut(text, &|piece| tokens(piece) <= PIECE_TOKENS, &mut |piece| {
+                // Just the end mark: it is made of invisible characters.
+                if tokens(piece) > 1 {
+                    pieces.push((at, piece));
+                }
+            });
         }
         // Those of a batch are padded to the longest one.
         let mut order: Vec<usize> = (0..pieces.len()).collect();
@@ -57,7 +61,7 @@ impl Pair {
             batches.next()
         };
         let work = || {
-            let mut done = Vec::new();
+            let mut done: Vec<(usize, String)> = Vec::new();
             while let Some(batch) = next() {
                 let texts: Vec<&str> = batch.iter().map(|&i| pieces[i].1).collect();
                 let made = self.engine.translate_batch(&texts);
@@ -65,16 +69,12 @@ impl Pair {
             }
             done
         };
-        let failed = || Told::new(Kind::Internal, "the engine failed");
-        let done = catch_unwind(AssertUnwindSafe(|| {
-            std::thread::scope(|scope| {
-                let workers: Vec<_> = (0..threads.max(1)).map(|_| scope.spawn(work)).collect();
-                workers.into_iter().map(|worker| worker.join()).collect()
-            })
-        }));
-        let done: Result<Vec<Vec<(usize, String)>>, _> = done.map_err(|_| failed())?;
-        let mut done: Vec<(usize, String)> =
-            done.map_err(|_| failed())?.into_iter().flatten().collect();
+        let mut done = std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..threads.max(1)).map(|_| scope.spawn(work)).collect();
+            let done = workers.into_iter().map(|worker| worker.join().ok());
+            done.collect::<Option<Vec<_>>>()
+        })?
+        .concat();
         done.sort_by_key(|(i, _)| *i);
 
         let mut out = vec![String::new(); texts.len()];
@@ -85,8 +85,59 @@ impl Pair {
             }
             whole.push_str(readable(&text).trim());
         }
-        Ok(out)
+        Some(out)
     }
+}
+
+fn damaged() -> Told {
+    Told::new(Kind::Model, "a model is damaged")
+}
+
+/// The engine with the model in `folder`, unless its files don't go together. The engine only
+/// notices it when it goes out of bounds, and it doesn't when they are too short.
+fn engine(folder: &Path) -> Option<Engine> {
+    let model = folder.join("model.bin");
+    let source = folder.join("source.spm");
+    let known = Model::load_mmapped(&model).ok()?;
+    let rows = |name: &str| known.get(name)?.shape.first().copied();
+    let read = |vocabulary: &Path| {
+        let words = SpmVocab::load(vocabulary).ok()?.len();
+        i32::try_from(words).ok()
+    };
+    // Most models have one vocabulary for both languages.
+    let (source_rows, target, target_rows) = match rows("Wemb") {
+        Some(rows) => (rows, source.clone(), rows),
+        None => (
+            rows("encoder_Wemb")?,
+            folder.join("target.spm"),
+            rows("decoder_Wemb")?,
+        ),
+    };
+    if read(&source)? != source_rows || read(&target)? != target_rows {
+        return None;
+    }
+    let words = std::fs::read(folder.join("words.bin")).ok()?;
+    if !whole(&words, target_rows) {
+        return None;
+    }
+    let engine = Engine::load_mmapped(&model, &source, &target).ok()?;
+    Some(engine.with_shortlist(Shortlist::from_bytes(&words)))
+}
+
+/// Whether `words.bin` is as long as its header says: six numbers, and then two lists. The third
+/// number is how many of the target words go in every sentence.
+fn whole(words: &[u8], target_rows: i32) -> bool {
+    let number = |at: usize| {
+        let bytes = words.get(at * 8..at * 8 + 8)?;
+        Some(u64::from_le_bytes(bytes.try_into().ok()?))
+    };
+    let size = || {
+        let (long, short) = (number(4)?.checked_mul(8)?, number(5)?.checked_mul(4)?);
+        long.checked_add(short)?.checked_add(48)
+    };
+    size() == Some(words.len() as u64)
+        && number(2)
+            .is_some_and(|always| i64::try_from(always).is_ok_and(|n| n <= target_rows.into()))
 }
 
 /// Gives `text` to `piece`, whole if it `fits` and otherwise in halves: after a punctuation mark

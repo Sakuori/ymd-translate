@@ -115,7 +115,8 @@ fn says_its_version() {
 fn says_why_it_fails() {
     let empty = Folder::new();
     let good = lines(&ENGLISH);
-    let long = lines(&[&"word ".repeat(5_000)]);
+    let long = lines(&[&"word ".repeat(1_000)]);
+    let endless = lines(&["word"; 200_000]);
     for (body, more, kind) in [
         (&*good, &["--to", "es"][..], "missing"),
         (&good, &["--to", "en"], "same"),
@@ -126,6 +127,7 @@ fn says_why_it_fails() {
         ("", &["--to", "es"], "language"),
         ("private words\n", &["--to", "es"], "text"),
         (&long, &["--to", "es"], "text"),
+        (&endless, &["--to", "es"], "text"),
         (&good, &["--to", "es", "--private", "1"], "internal"),
         (&good, &[], "internal"),
     ] {
@@ -168,14 +170,9 @@ fn translates_and_tells_how_far_it_is() {
     let progress = events.iter().filter(|e| e["type"] == "progress");
     let done: Vec<_> = progress.map(|e| (&e["done"], &e["total"])).collect();
     let total = json!(300);
-    assert_eq!(
-        done,
-        [
-            (&json!(128), &total),
-            (&json!(256), &total),
-            (&total, &total)
-        ]
-    );
+    let want = [64, 128, 192, 256, 300].map(|n| json!(n));
+    let want: Vec<_> = want.iter().map(|n| (n, &total)).collect();
+    assert_eq!(done, want);
 
     let said = translate(&ENGLISH, &["--to", "es", "--from", "en"]);
     assert!(said[0].contains("ratones de cuatro meses"), "{said:?}");
@@ -221,13 +218,18 @@ fn odd_captions_come_out_whole() {
         "[Music]",
         "",
         "42",
+        // Invisible, and there are captions with just that.
+        "\u{200b}\u{feff}\u{200e}",
     ];
     let said = translate(&texts, &["--to", "es", "--from", "en"]);
     assert!(said.iter().all(|s| !s.contains("<0x")), "{said:?}");
     assert!(said[0].contains("bola") && said[1].starts_with('♪') && said[1].ends_with('♪'));
     assert!(said[2].contains("QUÉ ESTÁS HACIENDO"), "{said:?}");
     assert!(said[3].contains("a@b.com"));
-    assert_eq!((&*said[4], &*said[5], &*said[6]), ("[Música]", "", "42"));
+    assert_eq!(
+        (&*said[4], &*said[5], &*said[6], &*said[7]),
+        ("[Música]", "", "42", "")
+    );
 }
 
 #[test]
@@ -239,38 +241,86 @@ fn a_very_long_sentence_is_not_cut_short() {
     assert!(said.matches("perros").count() >= 18, "{said}");
 }
 
+/// What it says of `text` with a model whose file `name` has other bytes, or isn't there.
+fn with_damage(pair: &str, name: &str, bytes: Option<&[u8]>, text: &str) -> (bool, Vec<Value>) {
+    let folder = Folder::new();
+    let (whole, damaged) = (models().join(pair), folder.0.join(pair));
+    std::fs::create_dir(&damaged).unwrap();
+    for file in std::fs::read_dir(whole).unwrap() {
+        let file = file.unwrap();
+        if file.file_name() != name {
+            std::fs::copy(file.path(), damaged.join(file.file_name())).unwrap();
+        }
+    }
+    if let Some(bytes) = bytes {
+        std::fs::write(damaged.join(name), bytes).unwrap();
+    }
+    let (from, to) = pair.split_once('-').unwrap();
+    run(&lines(&[text]), &folder.0, &["--to", to, "--from", from])
+}
+
 #[test]
 #[ignore = "needs models"]
 fn a_damaged_model_is_told_and_nothing_else() {
-    let whole = models().join("en-es");
-    // The engine can't tell a damaged vocabulary: see PROTOCOL.md.
-    for name in ["model.bin", "words.bin"] {
-        let good = std::fs::read(whole.join(name)).unwrap();
+    for name in ["model.bin", "words.bin", "source.spm"] {
+        let good = std::fs::read(models().join("en-es").join(name)).unwrap();
         let mut changed = good.clone();
         for byte in changed.iter_mut().take(4_096) {
             *byte = !*byte;
         }
-        for (what, bytes) in [
+        // The number of words that go in every sentence.
+        let mut greedy = good.clone();
+        greedy[16..20].fill(0xff);
+        let mut cases = vec![
             ("empty", &[][..]),
             ("cut", &good[..good.len() / 3]),
             ("changed", &changed),
-        ] {
-            let folder = Folder::new();
-            let pair = folder.0.join("en-es");
-            std::fs::create_dir(&pair).unwrap();
-            for other in ["model.bin", "words.bin", "source.spm"] {
-                std::fs::copy(whole.join(other), pair.join(other)).unwrap();
-            }
-            std::fs::write(pair.join(name), bytes).unwrap();
-            let (ok, events) = run(&lines(&ENGLISH), &folder.0, &["--to", "es"]);
+        ];
+        if name == "words.bin" {
+            cases.push(("greedy", &greedy));
+        }
+        for (what, bytes) in cases {
+            let (ok, events) = with_damage("en-es", name, Some(bytes), ENGLISH[0]);
             assert!(!ok, "{name}, {what}: {events:?}");
             let last = events.last().unwrap();
-            assert_eq!(last["type"], "error", "{name}, {what}");
-            let kind = last["kind"].as_str().unwrap();
-            assert!(
-                ["model", "internal"].contains(&kind),
-                "{name}, {what}: {kind}"
-            );
+            assert_eq!(last["kind"], "model", "{name}, {what}: {events:?}");
         }
     }
+}
+
+#[test]
+#[ignore = "needs models"]
+fn damage_that_only_some_characters_find_is_told_too() {
+    let name = "source.spm";
+    let good = std::fs::read(models().join("en-es").join(name)).unwrap();
+    // The words are whole and the table of equivalent characters is not.
+    let cut = &good[..good.len() * 4 / 5];
+    let (ok, events) = with_damage("en-es", name, Some(cut), "It costs\u{a0}10 º.");
+    assert!(!ok, "{events:?}");
+    assert_eq!(events.last().unwrap()["kind"], "model", "{events:?}");
+}
+
+#[test]
+#[ignore = "needs models"]
+fn a_language_with_its_own_vocabulary_needs_it() {
+    let (ok, events) = with_damage("en-ja", "target.spm", None, ENGLISH[0]);
+    assert!(!ok, "{events:?}");
+    assert_eq!(events[0]["kind"], "model", "{events:?}");
+}
+
+#[test]
+#[ignore = "needs models"]
+fn ends_when_nobody_reads() {
+    let folder = Folder::new();
+    let texts: Vec<&str> = ENGLISH.iter().copied().cycle().take(20_000).collect();
+    let mut child = program()
+        .args(["--protocol", "1", "--to", "es", "--text"])
+        .arg(folder.text(&lines(&texts)))
+        .arg("--models")
+        .arg(models())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take());
+    assert!(!child.wait().unwrap().success());
 }

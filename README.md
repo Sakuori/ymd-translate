@@ -6,7 +6,7 @@ No está pensado para usarse a mano: recibe frases y las devuelve en otro idioma
 
 ## Cómo está hecho
 
-- El motor es [fxtranslate](https://crates.io/crates/fxtranslate), de Greg Tatum: el de Firefox, escrito de nuevo en Rust. Se usa su variante sin C++, que funciona en cualquier procesador.
+- El motor es [fxtranslate](https://crates.io/crates/fxtranslate), de Greg Tatum: el de Firefox, escrito de nuevo en Rust. Se usa su variante sin C++. En Intel y AMD pide SSE4.2, que tienen todos desde 2009.
 - Una hora de video se traduce en menos de un minuto, sin gráfica y con unos 150 MB de memoria.
 - Sin código de red, y sin `unsafe` propio. La CI traduce en Linux con la red cortada.
 
