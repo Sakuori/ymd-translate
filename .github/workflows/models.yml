@@ -1,0 +1,59 @@
+# Packs the models in models.lock.json and leaves them in a DRAFT release, to publish by hand. ymd
+# carries the SHA-256 of each package, so a release that is out is never changed: a new one is made.
+name: Models
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Name of the release, such as models-1
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  pack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 scripts/models.py pack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: models
+          path: dist
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  # Apart, so that what downloads the models can't write to the repository.
+  release:
+    needs: pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: models
+          path: dist
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ $TAG =~ ^models-[0-9]+$ ]]
+          cat >notes.md <<'NOTES'
+          Modelos de traducción de Firefox, de [Mozilla](https://github.com/mozilla/translations), con licencia [MPL 2.0](https://www.mozilla.org/MPL/2.0/). Son los originales, sin modificar; el `README.txt` de cada paquete dice de dónde sale cada archivo.
+
+          ymd descarga solo los que necesitas.
+          NOTES
+          gh release create "$TAG" --draft --latest=false --target "$GITHUB_SHA" --title "$TAG" \
+            --notes-file notes.md dist/*
