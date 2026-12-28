@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Offline translation for ymd: reads sentences, writes them in another language"
 license = "MIT"
-repository = "https://github.com/Veynd/ymd-translate"
+repository = "https://github.com/Sakuori/ymd-translate"
 publish = false
 
 [dependencies]

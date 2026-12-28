@@ -1,6 +1,6 @@
 # ymd-translate
 
-Programa que traduce textos en tu equipo, sin enviar nada a internet. Lo usa [ymd](https://github.com/Veynd/ymd) para traducir subtítulos.
+Programa que traduce textos en tu equipo, sin enviar nada a internet. Lo usa [ymd](https://github.com/Sakuori/ymd) para traducir subtítulos.
 
 No está pensado para usarse a mano: recibe frases y las devuelve en otro idioma, en JSON. [PROTOCOL.md](PROTOCOL.md) describe la entrada y la salida.
 
@@ -14,7 +14,7 @@ No está pensado para usarse a mano: recibe frases y las devuelve en otro idioma
 
 Son los de [Firefox](https://github.com/mozilla/translations), de Mozilla, con licencia [MPL 2.0](https://www.mozilla.org/MPL/2.0/) y sin modificar. Cubren 37 idiomas, en los dos sentidos con el inglés; entre los demás se pasa por él.
 
-Van aparte, en la versión [`models-1`](https://github.com/Veynd/ymd-translate/releases/tag/models-1): un paquete por sentido, de 13 a 48 MB. `models.lock.json` dice de dónde sale cada archivo y su SHA-256.
+Van aparte, en la versión [`models-1`](https://github.com/Sakuori/ymd-translate/releases/tag/models-1): un paquete por sentido, de 13 a 48 MB. `models.lock.json` dice de dónde sale cada archivo y su SHA-256.
 
 ## Desarrollo
 
