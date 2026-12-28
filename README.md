@@ -1,12 +1,22 @@
-# ymd-translate
+<div align="center">
 
-**Translates text between 37 languages, on your own computer.**
+<h1>ymd-translate</h1>
+
+<p><strong>Translates text between 37 languages, on your own computer.</strong><br>Offline, with the models of Firefox.</p>
 
 [![Release](https://img.shields.io/github/v/release/Sakuori/ymd-translate?display_name=tag&sort=semver)](https://github.com/Sakuori/ymd-translate/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platforms: Windows, macOS and Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 
-<img src=".github/cover.webp" alt="A speech bubble that turns into another one" width="560">
+[**Download**](https://github.com/Sakuori/ymd-translate/releases/latest) ·
+[Translator](https://ymd.galexbh.dev/en/add-ons/traductor/) ·
+[Usage](#usage) ·
+[Protocol](PROTOCOL.md) ·
+[ymd](https://github.com/Sakuori/ymd)
+
+<p><img src=".github/cover.webp" alt="A speech bubble that turns into another one" width="560"></p>
+
+</div>
 
 `ymd-translate` is the program behind the [Translator](https://ymd.galexbh.dev/en/add-ons/traductor/), an add-on of [ymd](https://github.com/Sakuori/ymd) that translates transcripts and subtitles. It reads sentences and prints them in another language, as JSON lines.
 
