@@ -1,4 +1,4 @@
-//! Offline translation for [ymd](https://github.com/galexbh/ymd): reads a file of sentences and
+//! Offline translation for [ymd](https://github.com/Veynd/ymd): reads a file of sentences and
 //! writes them in another language, as `PROTOCOL.md` says. It has no network code and writes no
 //! files.
 
