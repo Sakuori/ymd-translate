@@ -14,7 +14,7 @@
 [Protocol](PROTOCOL.md) ·
 [ymd](https://github.com/Sakuori/ymd)
 
-<img src=".github/cover.webp" alt="A speech bubble that turns into another one" width="560">
+<p><img src=".github/cover.webp" alt="A speech bubble that turns into another one" width="560"></p>
 
 </div>
 
