@@ -1,31 +1,88 @@
 # ymd-translate
 
-Programa que traduce textos en tu equipo, sin enviar nada a internet. Lo usa [ymd](https://github.com/Sakuori/ymd) para traducir subtítulos.
+**Translates text between 37 languages, on your own computer.**
 
-No está pensado para usarse a mano: recibe frases y las devuelve en otro idioma, en JSON. [PROTOCOL.md](PROTOCOL.md) describe la entrada y la salida.
+[![Release](https://img.shields.io/github/v/release/Sakuori/ymd-translate?display_name=tag&sort=semver)](https://github.com/Sakuori/ymd-translate/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platforms: Windows, macOS and Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 
-## Cómo está hecho
+<img src=".github/cover.webp" alt="A speech bubble that turns into another one" width="560">
 
-- El motor es [fxtranslate](https://crates.io/crates/fxtranslate), de Greg Tatum: el de Firefox, escrito de nuevo en Rust. Se usa su variante sin C++. En Intel y AMD pide SSE4.2, que tienen todos desde 2009.
-- Una hora de video se traduce en menos de un minuto, sin gráfica y con unos 150 MB de memoria.
-- Sin código de red, y sin `unsafe` propio. La CI traduce en Linux con la red cortada.
+`ymd-translate` is the program behind the [Translator](https://ymd.galexbh.dev/en/add-ons/traductor/), an add-on of [ymd](https://github.com/Sakuori/ymd) that translates transcripts and subtitles. It reads sentences and prints them in another language, as JSON lines.
 
-## Modelos
+> [!TIP]
+> To translate subtitles without a terminal, [install ymd](https://ymd.galexbh.dev/en/descargar/) and add the Translator from its **Add-ons** section.
 
-Son los de [Firefox](https://github.com/mozilla/translations), de Mozilla, con licencia [MPL 2.0](https://www.mozilla.org/MPL/2.0/) y sin modificar. Cubren 37 idiomas, en los dos sentidos con el inglés; entre los demás se pasa por él.
+## Highlights
 
-Van aparte, en la versión [`models-1`](https://github.com/Sakuori/ymd-translate/releases/tag/models-1): un paquete por sentido, de 13 a 48 MB. `models.lock.json` dice de dónde sale cada archivo y su SHA-256.
+- **Offline by design.** It has no network code, and CI translates on Linux with the network cut off.
+- **Fast on any processor.** The text of an hour of video takes less than a minute, without a graphics card and with about 150 MB of memory.
+- **The models of Firefox**, made by Mozilla and used without changes.
+- **Rust without `unsafe`** in its own code, on [fxtranslate](https://crates.io/crates/fxtranslate) by Greg Tatum: the Firefox engine, rewritten in Rust.
 
-## Desarrollo
+## Languages
 
-```sh
-cargo test                                            # sin modelos
-python scripts/models.py get en-es fr-en en-ja        # los deja en ./models
-cargo test --release -- --include-ignored             # traduce de verdad
+Arabic, Bulgarian, Catalan, Chinese, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hebrew, Hindi, Hungarian, Indonesian, Italian, Japanese, Korean, Latvian, Lithuanian, Malay, Norwegian, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish, Thai, Turkish, Ukrainian and Vietnamese.
+
+Every model translates from English or into it. Between two other languages, the program goes through English with two models.
+
+## Models
+
+They come from [Firefox Translations](https://github.com/mozilla/translations), under the [MPL 2.0](https://www.mozilla.org/MPL/2.0/) license, and are published apart in the [`models-1`](https://github.com/Sakuori/ymd-translate/releases/tag/models-1) release: one package per direction, of 14 to 50 MB. [`models.lock.json`](models.lock.json) records where each file comes from and its SHA-256.
+
+## Download
+
+Get the package for your system from the [latest release](https://github.com/Sakuori/ymd-translate/releases/latest) and check it against `SHA256SUMS`.
+
+| System                | Package                                         |
+| --------------------- | ----------------------------------------------- |
+| Windows (x64)         | `ymd-translate-x86_64-pc-windows-msvc.zip`      |
+| Linux (x64)           | `ymd-translate-x86_64-unknown-linux-gnu.tar.gz` |
+| macOS (Apple Silicon) | `ymd-translate-aarch64-apple-darwin.tar.gz`     |
+| macOS (Intel)         | `ymd-translate-x86_64-apple-darwin.tar.gz`      |
+
+On Intel and AMD it needs SSE4.2, which every processor has had since 2009.
+
+## Usage
+
+Write one sentence per line in `text.jsonl`:
+
+```json
+{"id":0,"text":"Hello, everyone."}
+{"id":1,"text":"This never leaves your computer."}
 ```
 
-Para publicar otros modelos: `python scripts/models.py lock`, revisar el cambio en `models.lock.json` y lanzar el flujo **Models** con un nombre nuevo, como `models-2`.
+Get a model, which `scripts/models.py` leaves in `models/en-es`, and translate:
 
-## Licencia
+```sh
+python scripts/models.py get en-es
+ymd-translate --protocol 1 --text text.jsonl --models models --from en --to es
+```
 
-[MIT](LICENSE). Cada paquete incluye las licencias de las bibliotecas que lleva dentro.
+It prints one JSON object per line:
+
+```json
+{"type":"ready","protocol":1,"from":"en","route":["en-es"]}
+{"type":"sentence","id":0,"text":"Hola, todos."}
+{"type":"sentence","id":1,"text":"Esto nunca deja tu computadora."}
+{"type":"progress","done":2,"total":2}
+{"type":"done"}
+```
+
+Without `--from`, the program works out the language from the text. [PROTOCOL.md](PROTOCOL.md) (in Spanish) describes every argument, message and error.
+
+## Building from source
+
+You need stable Rust, and Python to get the models.
+
+```sh
+cargo test                                            # without models
+python scripts/models.py get en-es fr-en en-ja        # leaves them in ./models
+cargo test --release -- --include-ignored             # translates for real
+```
+
+To publish other models, run `python scripts/models.py lock`, review the change in `models.lock.json` and start the **Models** workflow with a new name, such as `models-2`.
+
+## License
+
+[MIT](LICENSE). Each package includes the licenses of the libraries it carries. The models keep theirs, MPL 2.0.
