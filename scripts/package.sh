@@ -32,6 +32,11 @@ cargo metadata --format-version 1 --locked --filter-platform "$target" |
 
 if [[ $target == *windows* ]]; then
   cp "target/$target/release/ymd-translate.exe" "$folder/"
+  # A new Windows does not have it, and a computer where this is built does.
+  if grep --text --ignore-case --only-matching --extended-regexp '(vcruntime|msvcp)[0-9_]+\.dll' "$folder"/*.exe; then
+    echo "a program needs the Visual C++ runtime to be installed" >&2
+    exit 1
+  fi
   (cd "$folder" && 7z a -bso0 "../$name.zip" ./*)
 else
   cp "target/$target/release/ymd-translate" "$folder/"

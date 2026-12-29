@@ -1,3 +1,7 @@
 # SSE4.2, which every processor since 2009 has. It makes the translation half as long again faster.
 [target.'cfg(target_arch = "x86_64")']
 rustflags = ["-C", "target-cpu=x86-64-v2"]
+
+# The C runtime goes inside: a new Windows does not have it, and without it the program does not open.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
