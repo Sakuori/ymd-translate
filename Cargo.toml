@@ -1,6 +1,6 @@
 [package]
 name = "ymd-translate"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Offline translation for ymd: reads sentences, writes them in another language"
 license = "MIT"
