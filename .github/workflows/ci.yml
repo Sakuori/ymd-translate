@@ -107,6 +107,8 @@ jobs:
             -- --include-ignored --nocapture)
           if [[ $RUNNER_OS == Linux ]]; then
             # Without a network: not even this machine's own.
+            # Since 24.04, Ubuntu only lets the programs it knows do this, or root.
+            sudo sysctl --quiet --write kernel.apparmor_restrict_unprivileged_userns=0
             unshare --map-root-user --net bash -c '! curl --silent https://github.com && "$@"' _ "${translate[@]}"
           else
             "${translate[@]}"
