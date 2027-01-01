@@ -86,8 +86,10 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - run: cargo build --locked --release --target "$TARGET"
-      # Those of `tests/` run further down, with the package.
-      - run: cargo test --locked --release --target "$TARGET" --bins
+      # All are built here, at once. Those of `tests/` run further down, with the package.
+      - run: |
+          cargo test --locked --release --target "$TARGET" --no-run
+          cargo test --locked --release --target "$TARGET" --bins
       - run: scripts/package.sh "$TARGET"
 
       - name: Models from the cache
