@@ -27,18 +27,21 @@ env:
 
 jobs:
   lint:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
-          components: clippy, rustfmt
+          persist-credentials: false
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
+          rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: scripts/no-network.sh
-      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2
+      - uses: taiki-e/install-action@3e258e9f8bebcb4a8b78db183a4c155b8469827b # v2.91.15
         with:
           tool: cargo-audit
       - run: cargo audit
@@ -53,9 +56,10 @@ jobs:
         include:
           - target: x86_64-pc-windows-msvc
             os: windows-latest
-          # An older glibc, so that it runs on more distributions.
+          # Not the newest Ubuntu: what is built there asks for its glibc, and most distributions have
+          # an older one.
           - target: x86_64-unknown-linux-gnu
-            os: ubuntu-22.04
+            os: ubuntu-24.04
           - target: aarch64-apple-darwin
             os: macos-latest
           # Built and run on Apple Silicon, through Rosetta.
@@ -65,12 +69,17 @@ jobs:
       TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
-          targets: ${{ matrix.target }}
+          persist-credentials: false
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target "$TARGET" --no-self-update
+          rustup default stable
+      # What people get is built from the source, and not from what another run left.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: github.ref_type != 'tag'
         with:
-          key: ${{ matrix.target }}
+          key: ${{ matrix.target }}-${{ matrix.os }}
 
       - run: cargo build --locked --release --target "$TARGET"
       - run: cargo test --locked --release --target "$TARGET"
@@ -106,6 +115,8 @@ jobs:
             -- --include-ignored --nocapture)
           if [[ $RUNNER_OS == Linux ]]; then
             # Without a network: not even this machine's own.
+            # Since 24.04, Ubuntu only lets the programs it knows do this, or root.
+            sudo sysctl --quiet --write kernel.apparmor_restrict_unprivileged_userns=0
             unshare --map-root-user --net bash -c '! curl --silent https://github.com && "$@"' _ "${translate[@]}"
           else
             "${translate[@]}"
@@ -123,12 +134,14 @@ jobs:
   release:
     if: github.ref_type == 'tag'
     needs: [lint, package]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: dist
