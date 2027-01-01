@@ -37,7 +37,10 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
           rustup default stable
+      # Only `main` saves: what a pull request leaves is of no use to any other.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: scripts/no-network.sh
@@ -80,9 +83,13 @@ jobs:
         if: github.ref_type != 'tag'
         with:
           key: ${{ matrix.target }}-${{ matrix.os }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - run: cargo build --locked --release --target "$TARGET"
-      - run: cargo test --locked --release --target "$TARGET"
+      # All are built here, at once. Those of `tests/` run further down, with the package.
+      - run: |
+          cargo test --locked --release --target "$TARGET" --no-run
+          cargo test --locked --release --target "$TARGET" --bins
       - run: scripts/package.sh "$TARGET"
 
       - name: Models from the cache
